@@ -12,7 +12,8 @@
   "scripts": {
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "build": "npm run clean && tsc",
-    "prepare": "npm run build"
+    "prepare": "npm run build",
+    "test": "tsc --module commonjs --outDir .test-dist && node --test tests/*.cjs"
   },
   "bin": {
     "hvsun-install": "bin/install.js"
