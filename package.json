@@ -1,6 +1,6 @@
 {
   "name": "@helioviewer/sun",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "Model sun based on current observations from helioviewer.org for threejs.",
   "main": "dist/index.js",
   "scripts": {
