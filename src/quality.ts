@@ -53,6 +53,8 @@ let source_resolutions: Number2Number = {
   75: 1024, // 75-76
   77: 512, // 77
   78: 1024, // 78-83
+  131: 4096,
+  134: 4096
 };
 
 function _GetResolutionIndex(source_id: number) {
