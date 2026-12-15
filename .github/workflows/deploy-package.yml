@@ -8,9 +8,9 @@ jobs:
   validate-and-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -57,4 +57,6 @@ jobs:
       # approve the staged version with 2FA (npmjs.com or `npm stage approve`)
       # before it goes live.
       - name: Stage publish to npm
-        run: npm stage publish
+        # verbose so a failed OIDC token exchange logs the registry's reason
+        # (otherwise npm silently falls back to setup-node's placeholder token)
+        run: npm stage publish --loglevel verbose
