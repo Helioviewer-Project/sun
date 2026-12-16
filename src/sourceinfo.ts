@@ -7,10 +7,14 @@ const SURFACE_PLANE_SOURCES = [
   601, 602, 603, 604, 605, 606, 607, 608,
 ];
 
+// Coronagraphs requiring the full linear WCS transform.
+const WCS_PLANE_SOURCES = [132];
+
 const PLANE_SOURCES = [
+  ...WCS_PLANE_SOURCES,
   4, 5, 28, 29, 30, 31, 83, 131, 134,
   // Solar Orbiter / SPICE spectral lines.
   ...SURFACE_PLANE_SOURCES,
 ];
 
-export { PLANE_SOURCES, SURFACE_PLANE_SOURCES };
+export { PLANE_SOURCES, SURFACE_PLANE_SOURCES, WCS_PLANE_SOURCES };
