@@ -11,7 +11,7 @@ import {
   FrontSide,
   Matrix4,
 } from "three";
-import { PLANE_SOURCES, SURFACE_PLANE_SOURCES } from "./sourceinfo";
+import { PLANE_SOURCES, SURFACE_PLANE_SOURCES, WCS_PLANE_SOURCES } from "./sourceinfo";
 import { LoadMesh } from "./mesh_loader";
 
 import {
@@ -80,8 +80,9 @@ function _createPlaneGeometry(
   jp2Meta: HelioviewerJp2Metadata,
   projectToSolarSurface: boolean,
   jp2info: JP2Info,
+  usePlanarWcs: boolean = false,
 ): PlaneGeometry {
-  if (!projectToSolarSurface) {
+  if (!projectToSolarSurface && !usePlanarWcs) {
     return new PlaneGeometry(jp2info.width / jp2info.solar_radius, jp2info.height / jp2info.solar_radius);
   }
   // Surface observations need enough vertices to follow the sphere. Ordinary
@@ -143,13 +144,23 @@ function _createPlaneGeometry(
     geometry.computeBoundingSphere();
   }
 
+  if (usePlanarWcs && !projectToSolarSurface) {
+    geometry.translate(wcs.centerX, wcs.centerY, 0);
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+  }
+
   return geometry;
 }
 
 async function CreatePlaneWithTexture(texture: Texture, jp2Meta: HelioviewerJp2Metadata, jp2info: JP2Info, source: number): Promise<Group> {
   const projectToSolarSurface =
     SURFACE_PLANE_SOURCES.indexOf(source) !== -1;
-  const geometry = _createPlaneGeometry(jp2Meta, projectToSolarSurface, jp2info);
+  const usePlanarWcs = WCS_PLANE_SOURCES.includes(source);
+  const geometry = _createPlaneGeometry(
+    jp2Meta, projectToSolarSurface, jp2info, usePlanarWcs
+  );
   let shader = new ShaderMaterial({
     uniforms: {
       tex: { value: texture },
@@ -163,7 +174,7 @@ async function CreatePlaneWithTexture(texture: Texture, jp2Meta: HelioviewerJp2M
   shader.transparent = true;
   shader.blending = AdditiveBlending;
   const mesh = new Mesh(geometry, shader);
-  if (!projectToSolarSurface) {
+  if (!projectToSolarSurface && !usePlanarWcs) {
     mesh.position.set(jp2Meta.sceneOffsetX(), jp2Meta.sceneOffsetY(), 0);
   }
   // API expects all meshes to be groups, so add this mesh to a single group
@@ -197,12 +208,14 @@ function UpdateModelTexture(
         model.geometry.dispose();
         const projectToSolarSurface =
           SURFACE_PLANE_SOURCES.indexOf(source) !== -1;
+        const usePlanarWcs = WCS_PLANE_SOURCES.includes(source);
         model.geometry = _createPlaneGeometry(
           jp2Meta,
           projectToSolarSurface,
           jp2info,
+          usePlanarWcs,
         );
-        if (projectToSolarSurface) {
+        if (projectToSolarSurface || usePlanarWcs) {
           model.position.set(0, 0, 0);
         } else {
           model.position.set(jp2Meta.sceneOffsetX(), jp2Meta.sceneOffsetY(), 0);

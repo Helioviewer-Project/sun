@@ -39,3 +39,201 @@ test('reflected WCS keeps surface triangles front facing',async()=>{
  const normal=patch.children[0].geometry.getAttribute('normal');
  for(let i=0;i<normal.count;i++)assert.ok(normal.getZ(i)>0);
 });
+
+test('CCOR-1 uses a flat WCS plane with rotation and translation', async () => {
+    const { PLANE_SOURCES, SURFACE_PLANE_SOURCES } =
+        require('../.test-dist/sourceinfo');
+
+    assert.ok(PLANE_SOURCES.includes(132));
+    assert.ok(!SURFACE_PLANE_SOURCES.includes(132));
+
+    const meta = {
+        width: () => 1024,
+        height: () => 960,
+        glOffsetX: () => 0,
+        planeWcs: () => ({
+            xx: 0.037,
+            xy: 0.014,
+            yx: -0.014,
+            yy: 0.037,
+            centerX: 0.2,
+            centerY: -0.1
+        })
+    };
+
+    const info = {
+        width: 1024,
+        height: 960,
+        solar_radius: 24.6
+    };
+
+    const group = await CreatePlaneWithTexture(
+        new Texture(), meta, info, 132
+    );
+
+    const mesh = group.children[0];
+    const pos = mesh.geometry.getAttribute('position');
+
+    assert.equal(pos.count, 4);
+
+    let centerX = 0;
+    let centerY = 0;
+
+    for (let i = 0; i < pos.count; i++) {
+        assert.equal(pos.getZ(i), 0);
+        centerX += pos.getX(i) / pos.count;
+        centerY += pos.getY(i) / pos.count;
+    }
+
+    assert.ok(Math.abs(centerX - 0.2) < 1e-5);
+    assert.ok(Math.abs(centerY + 0.1) < 1e-5);
+
+    assert.ok(Math.abs(
+        pos.getY(1) - pos.getY(0) - (-0.014 * 1024)
+    ) < 1e-5);
+
+    assert.equal(mesh.position.length(), 0);
+});
+
+test('Real CCOR-1 JP2 header produces a finite planar WCS model', async () => {
+    const header = fs.readFileSync(
+        'tests/fixtures/ccor1.xml', 'utf8'
+    );
+
+    const meta = new HelioviewerJp2Metadata(
+        header, new Date('2026-09-02T22:00:25Z')
+    );
+
+    const wcs = meta.planeWcs();
+
+
+    for (const value of Object.values(wcs)) {
+        assert.ok(Number.isFinite(value));
+    }
+
+    const group = await CreatePlaneWithTexture(
+        new Texture(),
+        meta,
+        {
+            width: 1024,
+            height: 960,
+            solar_radius: 24.593183608586756
+        },
+        132
+    );
+
+    const mesh = group.children[0];
+    const pos = mesh.geometry.getAttribute('position');
+
+    assert.equal(pos.count, 4);
+
+    for (let i = 0; i < pos.count; i++) {
+        assert.ok(Number.isFinite(pos.getX(i)));
+        assert.ok(Number.isFinite(pos.getY(i)));
+        assert.equal(pos.getZ(i), 0);
+    }
+
+    mesh.geometry.computeBoundingBox();
+
+});
+
+test('CCOR-1 updates texture and planar WCS without accumulating offsets', async () => {
+    const { UpdateModelTexture } =
+        require('../.test-dist/model_builder');
+
+    const makeMeta = (matrix) => ({
+        width: () => 1024,
+        height: () => 960,
+        glOffsetX: () => 0,
+        glOffsetY: () => 0,
+        planeWcs: () => matrix
+    });
+
+    const firstWcs = {
+        xx: 0.037,
+        xy: 0.014,
+        yx: -0.014,
+        yy: 0.037,
+        centerX: 0.2,
+        centerY: -0.1
+    };
+
+    const nextWcs = {
+        xx: 0.030,
+        xy: -0.020,
+        yx: 0.020,
+        yy: 0.030,
+        centerX: -0.4,
+        centerY: 0.3
+    };
+
+    const info = {
+        width: 1024,
+        height: 960,
+        solar_radius: 24.6
+    };
+
+    const oldTexture = new Texture();
+    const newTexture = new Texture();
+
+    const group = await CreatePlaneWithTexture(
+        oldTexture, makeMeta(firstWcs), info, 132
+    );
+
+    const mesh = group.children[0];
+    const oldGeometry = mesh.geometry;
+
+    let disposed = false;
+
+    oldGeometry.addEventListener('dispose', () => {
+        disposed = true;
+    });
+
+    // Simulate a stale mesh offset from the previous observation.
+    mesh.position.set(1, 2, 0);
+
+    const nextMeta = makeMeta(nextWcs);
+
+    UpdateModelTexture(
+        group, newTexture, info, nextMeta, 132
+    );
+
+    assert.ok(disposed);
+    assert.notEqual(mesh.geometry, oldGeometry);
+    assert.equal(mesh.material.uniforms.tex.value, newTexture);
+    assert.equal(mesh.position.length(), 0);
+
+    const checkGeometry = () => {
+        const pos = mesh.geometry.getAttribute('position');
+
+        assert.equal(pos.count, 4);
+
+        let cx = 0;
+        let cy = 0;
+
+        for (let i = 0; i < pos.count; i++) {
+            assert.equal(pos.getZ(i), 0);
+            cx += pos.getX(i) / pos.count;
+            cy += pos.getY(i) / pos.count;
+        }
+
+        assert.ok(Math.abs(cx - nextWcs.centerX) < 1e-5);
+        assert.ok(Math.abs(cy - nextWcs.centerY) < 1e-5);
+
+        assert.ok(Math.abs(
+            pos.getY(1) - pos.getY(0)
+            - nextWcs.yx * 1024
+        ) < 1e-5);
+    };
+
+    checkGeometry();
+
+    // Repeating the update must not accumulate the WCS translation.
+    UpdateModelTexture(
+        group, newTexture, info, nextMeta, 132
+    );
+
+    checkGeometry();
+
+    assert.equal(mesh.position.length(), 0);
+});
